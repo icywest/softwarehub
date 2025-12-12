@@ -3,9 +3,9 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import EventsScreen from '../screens/EventsScreen';
-import DayScreen from '../screens/DayScreen';
+import CommunityScreen from '../screens/CommunityScreen';
 import ChatScreen from '../screens/ChatScreen';
-import SettingsNavigator from '../screens/Settings/SettingsNavigator';
+import SettingsScreen from '../screens/SettingsScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -32,13 +32,15 @@ const TabNavigator = () => {
           let iconName;
 
           if (route.name === 'Events') {
-            // more “event”-ish icon
             iconName = focused ? 'calendar' : 'calendar-outline';
-          } else if (route.name === 'IDK YET??') {
-            // keep sunny vibe for “day” for now
-            iconName = focused ? 'sunny' : 'sunny-outline';
+
+          } else if (route.name === 'Community') {
+            // Icono más representativo para comunidad
+            iconName = focused ? 'people' : 'people-outline';
+
           } else if (route.name === 'Chat') {
             iconName = focused ? 'chatbubbles' : 'chatbubbles-outline';
+
           } else if (route.name === 'Settings') {
             iconName = focused ? 'settings' : 'settings-outline';
           }
@@ -50,12 +52,11 @@ const TabNavigator = () => {
     >
       <Tab.Screen name="Events" component={EventsScreen} />
       <Tab.Screen
-        name="IDK YET??"
-        component={DayScreen}
-        options={{ title: 'Today' }} // nicer label, same route name
+        name="Community"
+        component={CommunityScreen}
       />
       <Tab.Screen name="Chat" component={ChatScreen} />
-      <Tab.Screen name="Settings" component={SettingsNavigator} />
+      <Tab.Screen name="Settings" component={SettingsScreen} />
     </Tab.Navigator>
   );
 };

@@ -1,12 +1,13 @@
 import express from 'express';
 import http from 'http';
-import { Server as SocketIOServer } from 'socket.io';
+import { Server } from 'socket.io'; 
 import connectDB from './config/db.js';
 import bodyParser from 'body-parser';
 import cors from 'cors';
 import userRoutes from './routes/userRoutes.js';
 import eventRoutes from './routes/eventRoutes.js';
 import messageRoutes from './routes/messageRoutes.js';
+import dmRoutes from './routes/dmRoutes.js';
 import path from 'path';
 
 connectDB();
@@ -15,15 +16,6 @@ connectDB();
 const app = express();
 // Uses HTTP module to create a server using express
 const server = http.createServer(app);
-const io = new SocketIOServer(server, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
-  },
-});
-
-// Global
-app.set('socketio', io);
 
 // Middleware
 app.use(bodyParser.json());
@@ -35,12 +27,12 @@ app.use(cors()); // for the frontend
 app.use('/api/users', userRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/messages', messageRoutes);
+app.use('/api/chat', dmRoutes);
 
 // Basic route
 app.get('/', (req, res) => {
   res.send('Running');
 });
-
 
 app.get('/api/health', (req, res) => {
   res.json({
@@ -49,16 +41,30 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// ✅ crear io ANTES de app.set
+const io = new Server(server, {
+  cors: { origin: '*', methods: ['GET', 'POST'] },
+});
+
+// ✅ ahora sí
+app.set('socketio', io);
+
 io.on('connection', (socket) => {
-  console.log('New client connected:', socket.id);
+  console.log('socket connected:', socket.id);
 
   socket.on('joinEvent', (eventId) => {
-    socket.join(eventId);
-    console.log(`Socket ${socket.id} joined event ${eventId}`);
+    if (!eventId) return;
+    socket.join(String(eventId));
+    console.log(`socket ${socket.id} joined event ${eventId}`);
+  });
+
+  socket.on('leaveEvent', (eventId) => {
+    if (!eventId) return;
+    socket.leave(String(eventId));
   });
 
   socket.on('disconnect', () => {
-    console.log('Client disconnected:', socket.id);
+    console.log('socket disconnected:', socket.id);
   });
 });
 

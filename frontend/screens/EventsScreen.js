@@ -1,3 +1,4 @@
+// screens/EventsScreen.js
 import React, { useEffect, useState, useCallback, useContext } from 'react';
 import {
   SafeAreaView,
@@ -16,31 +17,70 @@ import CreateEventModal from './CreateEventModal';
 import EventDetailsModal from './EventDetailsModal';
 import { getAllEvents } from '../database/db';
 
-const EventsScreen = () => {
+const EventsScreen = ({ navigation }) => {
   const { user, isBackendActive } = useContext(AuthContext);
   const [events, setEvents] = useState([]);
   const [modalVisible, setModalVisible] = useState(false);
   const [detailsModalVisible, setDetailsModalVisible] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState(null);
 
+  // Permiso para crear eventos:
+  // - rol SOFTWARE_CLUB o EB_MEMBER
+  // - o email @softwareclub.com
+  const emailIsSoftwareClub =
+    user?.email && user.email.toLowerCase().endsWith('@softwareclub.com');
+
   const canCreateEvents =
-    user && (user.role === 'SOFTWARE_CLUB' || user.role === 'EB_MEMBER');
+    !!user &&
+    (emailIsSoftwareClub ||
+      user.role === 'SOFTWARE_CLUB' ||
+      user.role === 'EB_MEMBER');
 
   const fetchEvents = useCallback(async () => {
-    if (!user) return;
+    console.log('>>> fetchEvents called');
+    console.log('user in EventsScreen:', user);
+    console.log('isBackendActive in EventsScreen:', isBackendActive);
+
+    if (!user) {
+      console.log('No user, skipping fetchEvents');
+      return;
+    }
 
     try {
       if (isBackendActive) {
-        console.log('Fetching events from backend...');
+        // 🔹 Modo online: Mongo
+        console.log('Fetching events from backend /events ...');
         const response = await api.get('/events');
-        setEvents(response.data || []);
+        console.log('Raw /events response.data =', response.data);
+
+        let apiEvents = response.data;
+
+        // Normalizar posibles respuestas
+        if (Array.isArray(apiEvents)) {
+          // ok
+        } else if (Array.isArray(apiEvents?.events)) {
+          apiEvents = apiEvents.events;
+        } else if (Array.isArray(apiEvents?.data)) {
+          apiEvents = apiEvents.data;
+        } else {
+          console.log('⚠️ No valid events array found in backend response, setting [].');
+          apiEvents = [];
+        }
+
+        console.log(
+          'Backend events after normalization, length =',
+          apiEvents.length
+        );
+        setEvents(apiEvents);
       } else {
-        console.log('Fetching events from local database...');
+        // 🔹 Modo offline: solo SQLite
+        console.log('Backend inactive. Fetching events from local SQLite...');
         const localEvents = await getAllEvents();
+        console.log('Local events from SQLite:', localEvents);
         setEvents(localEvents || []);
       }
     } catch (error) {
-      console.log('Error fetching events:', error);
+      console.log('Error fetching events:', error?.message || error);
       Alert.alert('Error', 'Could not fetch events.');
     }
   }, [user, isBackendActive]);
@@ -49,6 +89,10 @@ const EventsScreen = () => {
     fetchEvents();
   }, [fetchEvents]);
 
+  useEffect(() => {
+    console.log('Events state updated, count =', events.length);
+  }, [events]);
+
   const handleEventPress = (event) => {
     console.log('Selected Event:', event);
     setSelectedEvent(event);
@@ -56,7 +100,7 @@ const EventsScreen = () => {
   };
 
   const renderEventCard = ({ item }) => {
-    // Soportar modelo nuevo y viejo
+    // Soporta eventos de backend y locales
     const isoDate = item.event_date || item.start_date || null;
     let formattedDate = 'No date';
 
@@ -80,7 +124,7 @@ const EventsScreen = () => {
 
     const ownerName =
       item?.user?.name ||
-      item?.user_name || // por si en local lo mapearas distinto
+      item?.user_name ||
       'Software Club';
 
     return (
@@ -136,10 +180,10 @@ const EventsScreen = () => {
         {/* Events List */}
         <FlatList
           data={events}
-          keyExtractor={(item) =>
+          keyExtractor={(item, index) =>
             item._id?.toString() ||
             item.id?.toString() ||
-            `${item.title}-${Math.random()}`
+            `${item.title || 'event'}-${index}`
           }
           contentContainerStyle={styles.listContent}
           renderItem={renderEventCard}
@@ -152,7 +196,7 @@ const EventsScreen = () => {
           }
         />
 
-        {/* FAB para crear evento (solo roles permitidos) */}
+        {/* FAB para crear evento */}
         {canCreateEvents && (
           <TouchableOpacity
             style={styles.addEventButton}
@@ -172,10 +216,7 @@ const EventsScreen = () => {
         <CreateEventModal
           visible={modalVisible}
           onClose={() => setModalVisible(false)}
-          onEventCreated={() => {
-            fetchEvents();
-            setModalVisible(false);
-          }}
+          onEventCreated={fetchEvents}
         />
 
         {/* Event Details Modal */}
@@ -185,6 +226,7 @@ const EventsScreen = () => {
           userId={user?.user_id}
           onClose={() => setDetailsModalVisible(false)}
           onUpdate={fetchEvents}
+          navigation={navigation}
         />
       </View>
     </SafeAreaView>

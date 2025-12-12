@@ -1,32 +1,65 @@
+// services/notifications.js
 import * as Notifications from 'expo-notifications';
-import { getNotificationPreference } from './api';
+import { Platform } from 'react-native';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+// Call this once in App.js
+export const configureNotifications = async () => {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  });
 
-export const scheduleLocalNotification = async (title, body, trigger) => {
+  // Android-specific channel (safe because we check the platform)
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('default', {
+      name: 'default',
+      importance: Notifications.AndroidImportance.DEFAULT,
+    });
+  }
+};
+
+// Ask the OS for permission and return true/false
+export const requestNotificationPermission = async () => {
   try {
-    const notificationsEnabled = await getNotificationPreference();
+    const { status: existingStatus } = await Notifications.getPermissionsAsync();
+    let finalStatus = existingStatus;
 
-    if (notificationsEnabled) {
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title,
-          body,
-          sound: 'default',
+    if (existingStatus !== 'granted') {
+      const { status } = await Notifications.requestPermissionsAsync({
+        ios: {
+          allowAlert: true,
+          allowBadge: true,
+          allowSound: true,
         },
-        trigger: trigger ? trigger : null,
       });
-      console.log('Notification scheduled:', { title, body });
-    } else {
-      console.log('Notification not scheduled as notifications are disabled.');
+      finalStatus = status;
     }
+
+    return finalStatus === 'granted';
   } catch (error) {
-    console.log('Error scheduling notification:', error);
+    console.log('Permission error:', error?.message || error);
+    return false;
+  }
+};
+
+export const scheduleLocalNotification = async (title, body) => {
+  try {
+    await Notifications.scheduleNotificationAsync({
+      content: { title, body },
+      trigger: null, // immediate
+    });
+  } catch (e) {
+    console.log('Notification error:', e?.message || e);
+  }
+};
+
+export const cancelAllNotifications = async () => {
+  try {
+    await Notifications.cancelAllScheduledNotificationsAsync();
+  } catch (e) {
+    console.log('Cancel notifications error:', e?.message || e);
   }
 };

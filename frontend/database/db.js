@@ -1,8 +1,10 @@
 import * as SQLite from 'expo-sqlite';
 
+const DB_NAME = 'softwarehub.db';
+
 const openDatabase = async () => {
   try {
-    const db = await SQLite.openDatabaseAsync('softwarehub.db');
+    const db = await SQLite.openDatabaseAsync(DB_NAME);
     return db;
   } catch (error) {
     console.error('Error opening database:', error);
@@ -33,12 +35,11 @@ export const initializeDatabase = async () => {
         location TEXT NOT NULL,
         custom_location TEXT,
         user_id TEXT NOT NULL,
-        attendees TEXT,
-        images TEXT,
+        participants TEXT,
+        images TEXT,         
         files TEXT
       );
     `);
-
     console.log('Database initialized successfully');
   } catch (error) {
     console.error('Error initializing database:', error);
@@ -47,12 +48,16 @@ export const initializeDatabase = async () => {
 };
 
 
+///////////////////////
+// USERS
+///////////////////////
+
 export const insertUser = async (email, password, name, userId) => {
   try {
     const db = await openDatabase();
     const result = await db.runAsync(
       `INSERT INTO users (user_id, email, password, name) VALUES (?, ?, ?, ?)`,
-      [userId, email, password, name] 
+      [userId, email, password, name]
     );
     console.log('User inserted locally with user ID:', userId);
     return result.lastInsertRowId;
@@ -101,25 +106,29 @@ export const updateUserNameLocal = async (userId, newName) => {
   }
 };
 
+///////////////////////
+// EVENTS
+///////////////////////
+
 export const insertEvent = async (event) => {
   try {
     const db = await openDatabase();
 
     const {
-      event_id,             
+      event_id,           // string
       title,
       description,
-      event_date,
-      event_time,
+      event_date,         // ISO string
+      event_time,         // "HH:mm"
       location,
       custom_location,
-      user,                 
-      attendees = [],
-      images = [],
-      files = [],
+      user,               // user_id
+      attendees = [],     // array (participantes) → se guardan como participants
+      images = [],        // [{ uri, backendId? }, ...]
+      files = [],         // [ 'url1', 'url2', ... ]
     } = event;
 
-    const attendeesString = JSON.stringify(attendees);
+    const participantsString = JSON.stringify(attendees);
     const imagesString = JSON.stringify(images);
     const filesString = JSON.stringify(files);
 
@@ -133,7 +142,7 @@ export const insertEvent = async (event) => {
          location,
          custom_location,
          user_id,
-         attendees,
+         participants,
          images,
          files
        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -146,7 +155,7 @@ export const insertEvent = async (event) => {
         location,
         custom_location || null,
         user,                // owner ID
-        attendeesString,
+        participantsString,
         imagesString,
         filesString,
       ]
@@ -191,7 +200,7 @@ export const getAllEvents = async () => {
           location: row.location,
           custom_location: row.custom_location,
           user: { _id: row.user_id, name: userName },
-          attendees: row.attendees ? JSON.parse(row.attendees) : [],
+          attendees: row.participants ? JSON.parse(row.participants) : [],
           images: row.images ? JSON.parse(row.images) : [],
           files: row.files ? JSON.parse(row.files) : [],
         });
@@ -207,13 +216,20 @@ export const getAllEvents = async () => {
   }
 };
 
-
-export const updateEventLocal = async (eventId, title, description, startDate, endDate) => {
+export const updateEventLocal = async (
+  eventId,
+  title,
+  description,
+  eventDate,
+  eventTime
+) => {
   try {
     const db = await openDatabase();
     const result = await db.runAsync(
-      `UPDATE events SET title = ?, description = ?, start_date = ?, end_date = ? WHERE event_id = ?`,
-      [title, description, startDate, endDate, eventId]
+      `UPDATE events
+       SET title = ?, description = ?, event_date = ?, event_time = ?
+       WHERE event_id = ?`,
+      [title, description, eventDate, eventTime, eventId]
     );
     console.log('Event updated locally with event ID:', eventId);
     return result;
@@ -238,6 +254,10 @@ export const deleteEventLocal = async (eventId) => {
   }
 };
 
+///////////////////////
+// PARTICIPANTS (LOCAL)
+///////////////////////
+
 export const addParticipantLocal = async (eventId, participantEmail) => {
   try {
     const db = await openDatabase();
@@ -247,7 +267,9 @@ export const addParticipantLocal = async (eventId, participantEmail) => {
     );
     if (result?.length > 0) {
       let currentParticipants = result[0]?.participants;
-      currentParticipants = currentParticipants ? JSON.parse(currentParticipants) : [];
+      currentParticipants = currentParticipants
+        ? JSON.parse(currentParticipants)
+        : [];
       currentParticipants.push(participantEmail);
       await db.runAsync(
         `UPDATE events SET participants = ? WHERE event_id = ?`,
@@ -270,8 +292,11 @@ export const getParticipantsLocal = async (eventId) => {
     );
     if (result?.length > 0) {
       const participantsString = result[0]?.participants;
-      const participantsArray = participantsString ? JSON.parse(participantsString) : [];
-      return participantsArray.map(email => ({ email }));
+      const participantsArray = participantsString
+        ? JSON.parse(participantsString)
+        : [];
+      // devolvemos objetos { email } para encajar con el UI
+      return participantsArray.map((email) => ({ email }));
     } else {
       console.log('No participants found');
       return [];
@@ -291,9 +316,11 @@ export const removeParticipantLocal = async (eventId, participantEmail) => {
     );
     if (result?.length > 0) {
       let currentParticipants = result[0]?.participants;
-      currentParticipants = currentParticipants ? JSON.parse(currentParticipants) : [];
+      currentParticipants = currentParticipants
+        ? JSON.parse(currentParticipants)
+        : [];
       const updatedParticipants = currentParticipants.filter(
-        participant => participant !== participantEmail
+        (participant) => participant !== participantEmail
       );
       if (updatedParticipants.length !== currentParticipants.length) {
         await db.runAsync(
@@ -308,6 +335,10 @@ export const removeParticipantLocal = async (eventId, participantEmail) => {
     throw error;
   }
 };
+
+///////////////////////
+// IMAGES (LOCAL)
+///////////////////////
 
 export const addImageLocal = async (eventId, imageUri, backendId) => {
   try {
@@ -367,7 +398,9 @@ export const deleteImageLocal = async (eventId, backendId) => {
     if (result?.length > 0 && result[0].images) {
       let currentImages = JSON.parse(result[0].images);
 
-      const updatedImages = currentImages.filter((img) => img.backendId !== backendId);
+      const updatedImages = currentImages.filter(
+        (img) => img.backendId !== backendId
+      );
 
       await db.runAsync(
         `UPDATE events SET images = ? WHERE event_id = ?`,
@@ -383,6 +416,10 @@ export const deleteImageLocal = async (eventId, backendId) => {
   }
 };
 
+///////////////////////
+// FILES (LOCAL)
+///////////////////////
+
 export const addFileLocal = async (eventId, fileUri) => {
   try {
     const db = await openDatabase();
@@ -391,17 +428,17 @@ export const addFileLocal = async (eventId, fileUri) => {
       [eventId]
     );
 
-    if (result?.length > 0) {
-      let currentFiles = result[0]?.files;
-      currentFiles = currentFiles ? JSON.parse(currentFiles) : [];
-      currentFiles.push(fileUri);
-
-      await db.runAsync(
-        `UPDATE events SET files = ? WHERE event_id = ?`,
-        [JSON.stringify(currentFiles), eventId]
-      );
-      console.log('File added locally to event:', eventId);
+    let currentFiles = [];
+    if (result?.length > 0 && result[0].files) {
+      currentFiles = JSON.parse(result[0].files);
     }
+    currentFiles.push(fileUri);
+
+    await db.runAsync(
+      `UPDATE events SET files = ? WHERE event_id = ?`,
+      [JSON.stringify(currentFiles), eventId]
+    );
+    console.log('File added locally to event:', eventId);
   } catch (error) {
     console.error('Error adding file locally:', error);
     throw error;
@@ -418,13 +455,18 @@ export const getFilesLocal = async (eventId) => {
 
     if (result?.length > 0) {
       const filesString = result[0]?.files;
-
       const filesArray = filesString ? JSON.parse(filesString) : [];
 
-      console.log('Files retrieved from local database for event:', eventId, filesArray);
+      console.log(
+        'Files retrieved from local database for event:',
+        eventId,
+        filesArray
+      );
       return filesArray;
     } else {
-      console.log('No se encontraron archivos para el evento con el ID proporcionado');
+      console.log(
+        'No files found for the event in the local database.'
+      );
       return [];
     }
   } catch (error) {
@@ -445,7 +487,7 @@ export const deleteFileLocal = async (eventId, filePath) => {
     if (result?.length > 0) {
       let currentFiles = result[0]?.files;
       currentFiles = currentFiles ? JSON.parse(currentFiles) : [];
-      const updatedFiles = currentFiles.filter(file => file !== filePath);
+      const updatedFiles = currentFiles.filter((file) => file !== filePath);
 
       await db.runAsync(
         `UPDATE events SET files = ? WHERE event_id = ?`,
